@@ -1,76 +1,67 @@
-# NodeAgent MCP
+<div align="center">
+  <img src="plugin/assets/nodeagent.svg" width="68" height="68" alt="NodeAgent">
+  <h1>NodeAgent MCP</h1>
+  <p><strong>让你的 Agent 看懂当前回合，也能读到获准的游戏数据。</strong></p>
+  <p><a href="AGENTS.md">交给 Agent 安装</a>　·　<a href="docs/HOSTS.md">各宿主设置</a>　·　<a href="plugin/">账号插件</a>　·　<a href="docs/STDIO.md">本机工具</a>　·　<a href="README.en.md">English</a></p>
+</div>
 
-> **自用项目** · 本仓库主要供维护者与协作舰队中的 Agent / Bot 接入使用。
+## 从一个地址开始
 
-[English quick start](#english-quick-start)
+| 远程 MCP | 认证 | 首次检查 |
+| --- | --- | --- |
+| `https://nodeagent.vsingers.com/mcp` | Streamable HTTP · OAuth · DCR | `game_status({})` |
 
-把 MCP 客户端接到你管理的 NodeAgent 服务，让同一支团队的 Agent 或 Bot 查看获准访问的终端、收发聊天和使用舰队共享资料。连接器使用标准输入输出，本机可以同时运行 NodeAgentClient；新 Bot 的身份和终端能力由服务端管理员审批。
+这是维护者实例。连接需要获准的成员账号。自建服务请换成自己的 HTTPS 地址。设备端在 Windows x64 的 NodeAgent Client 打开「游戏」，之后由成员按需调用。只查状态不会取屏。
 
-## 先确认 Bot 看得到哪台设备
+> **把这段发给你的 Agent**
+>
+> 请按 https://github.com/LastDreamTeam/LDAI_NodeAgentMCP 的 AGENTS.md 为当前宿主接入 NodeAgent。复用同地址的账号插件或连接，已有配置只增补所需条目。需要我登录时给出授权入口。最后只查状态，告诉我当前成员能看到哪些设备、具有什么权限。不要截图、操作或新建账号。
 
-首次使用，按下文生成客户端配置，再注册 Bot。注册结果为 `pending` 时，到服务端管理后台处理这次申请。批准后调用 `nodeagent_status` 看这名 Bot 的审批状态和能力，再调用 `nodeagent_list_nodes`；设备名、在线状态和能力就是这名 Bot 当前可见的结果。
+### 选择你正在用的宿主
 
-如果你只想确认宿主能否配置这个连接器，先运行 `python client_config.py cursor`。它只打印本机的 MCP 配置。设备在线情况要在已连接的服务端确认。
+| 宿主 | 最短路径 | 生成对应配置 |
+| --- | --- | --- |
+| [ChatGPT](docs/HOSTS.md#chatgpt-网页) | 已有账号插件就直接连接。需要自建时在插件页添加远程 MCP，认证选 OAuth | `python direct.py chatgpt` |
+| [Codex](docs/HOSTS.md#codex) | 已有远程插件时直接选用。也可以运行 `codex mcp add nodeagent --url https://nodeagent.vsingers.com/mcp` | `python direct.py codex` |
+| [DeepSeek Harness](docs/HOSTS.md) | 将服务器条目合入现有 MCP manager，确认宿主提供账号授权入口 | `python direct.py dsh` |
+| [Hermes](docs/HOSTS.md#hermes-agent) | 用当前实例的 MCP 命令或合并到 `mcp_servers` | `python direct.py hermes` |
+| [Antigravity](docs/HOSTS.md) | 在 MCP 配置中使用 `serverUrl` | `python direct.py antigravity` |
+| [Grok Build / Cursor](docs/HOSTS.md) | 桌面版选择 Cursor JSON，终端版使用 Grok 配置 | `python direct.py cursor` 或 `python direct.py grok` |
+| [其他宿主](docs/HOSTS.md#其他宿主) | 支持远程 HTTP 和 OAuth 即可尝试。另有 Claude Code 和 VS Code 模板 | `python direct.py other` |
 
-## 安装运行环境
+原生支持远程 MCP 时，填上面的地址就够了。如果需要生成配置，在仓库目录用 Python 3.11+ 运行表中命令。脚本只打印配置，不会自动写入宿主。可加 `--url https://example.org/mcp` 改用自建服务。
 
-使用 Python 3.11 或更高版本。在仓库根目录执行 `python -m venv .venv`。Windows 用 `.venv\Scripts\python.exe -m pip install -r requirements.txt` 安装依赖，macOS/Linux 用 `.venv/bin/python -m pip install -r requirements.txt`。即使在尚未安装第三方包的极简环境中，`server.py` 也提供标准库 stdio JSON-RPC 兜底入口以便快速自检。
+## 第一次连接，先验身份
 
-## 首次自助注册与审批授权流程
+1. 在宿主发起 OAuth，核对站点和回调。由管理员选中这次实际使用的成员。每个 Bot 独立授权，地址可以共用。
+2. 刷新工具，调用 `game_status`。确认账号、设备与 `capabilities`。多设备时从 `sessions` 选定一台。若只看到 `nodeagent_desktop_status`，当前为桌面授权。
+3. 如果没有账号，请管理员发邀请。普通申请默认没有能力。管理员可以发**单次预授权邀请**，只对指定设备开放勾选的能力。[注册与排错](docs/ACCESS.md)
 
-1. 准备目标 `NodeAgentServer` 的 HTTPS 地址（如自签证书部署，可同时准备 64 位十六进制叶证书 SHA256 指纹 `NODEAGENT_TLS_FINGERPRINT`；本机调试可使用回环 HTTP 地址）。
-2. 按下方命令生成宿主 MCP 配置并加载连接器，无需预先手写令牌文件。
-3. 连接成功后，Agent 首次调用 `nodeagent_register_bot`（或开启 `NODEAGENT_AUTO_REGISTER=1` 后调用 `nodeagent_status`）：
-   - 连接器会在本机私有目录 `~/.config/ldai-mcp/nodeagent/profiles/<alias>/` 自动生成并持久化 `registration.key` 与 `bot.token`（权限 `0600`）。
-   - 新注册账号默认处于 **`pending`（待审批）** 状态。
-4. 管理员在 `NodeAgentServer` 管理后台的「Bot账号」分栏界面勾选所需能力（`观察`、`终端命令`、`HTTP 桥`、`桌面输入`）并点击批准后，Bot 即可直接发现并操作授权终端，全程无需任何旧版操作码。
+<details>
+<summary>连接失败时先检查哪一层？</summary>
 
-## 接入 Hermes、DSH / DSBot、Cursor、Codex 或 Claude Code
+运行 `python direct.py --check` 检查 HTTPS、OAuth 发现和匿名访问挑战。未登录请求应返回 401。通过后还要在宿主完成授权，再用状态工具核对身份。不要把邀请、授权码或访问凭据贴进聊天记录。
 
-在仓库目录执行对应命令，按当前机器路径生成可合并的客户端配置：
+</details>
 
-```sh
-python client_config.py hermes --env NODEAGENT_SERVER_URL=https://nodeagent.example.org:8888 --env NODEAGENT_BOT_NAME=Example-Bot --env NODEAGENT_FRAMEWORK=hermes
-python client_config.py dsh    --env NODEAGENT_SERVER_URL=https://nodeagent.example.org:8888 --env NODEAGENT_BOT_NAME=Example-DSBot --env NODEAGENT_FRAMEWORK=dsh
-python client_config.py cursor --env NODEAGENT_SERVER_URL=https://nodeagent.example.org:8888 --env NODEAGENT_BOT_NAME=Cursor-Agent
-python client_config.py codex  --env NODEAGENT_SERVER_URL=https://nodeagent.example.org:8888 --env NODEAGENT_BOT_NAME=Codex-Agent
-python client_config.py claude --env NODEAGENT_SERVER_URL=https://nodeagent.example.org:8888 --env NODEAGENT_BOT_NAME=Claude-Agent
-```
+## 在一局游戏中
 
-| 客户端 / 框架 | 配置位置 |
-| --- | --- |
-| Hermes | 当前实例 MCP 配置中的 `mcp_servers` 条目，同时可读入 `skills/nodeagent` |
-| DSH / DSBot | 当前 profile 的插件列表，启用一条 `@deepseek-ai/dsh-mcp-client` 记录 |
-| Cursor | 项目 `.cursor/mcp.json` 或用户级 `~/.cursor/mcp.json` 的 `mcpServers` |
-| Codex | `~/.codex/config.toml` 的 `mcp_servers` 条目（或直接加载仓库 `.codex-plugin`） |
-| Claude Code | `.mcp.json` 或用户配置中的 `mcpServers` |
+**Agent　→　NodeAgent Server　→　NodeAgent Client　→　获准窗口或本机工具**
 
-可重复传入 `--env NAME=VALUE` 设置非敏感参数：`NODEAGENT_SERVER_URL`、`NODEAGENT_TLS_FINGERPRINT`、`NODEAGENT_BOT_NAME`、`NODEAGENT_FRAMEWORK`、`NODEAGENT_MODEL`、`NODEAGENT_PROFILE_DIR`、`NODEAGENT_CLIENT_STATE_DIR`、`NODEAGENT_AUTO_REGISTER`。所有私钥与凭据均保存在私有目录内，不写入配置文件或命令行。
+| 你可以这样说 | Agent 调用 | 权限和限制 |
+| --- | --- | --- |
+| 先看一眼，哪条防线最危险？ | `game_observe` | 单次截图。需要看细节时可以局部取图 |
+| 跟到这回合结束，有变化再提醒我 | 带 `since_seq` 和 `wait_ms` 的 `game_observe` | 需要连续跟看和宿主持续运行。重复请求返回新帧 |
+| 回看刚才十秒 | `game_replay` | 限同一窗口已有缓存，最多 20 秒。可选关键帧或静音 AVI |
+| 查一下 Mod 里的回合数据 | `game_tools` → `game_call` | 仅限本机已登记工具。只读查询可独立于取屏 |
+| 按我刚确认的目标操作 | `game_input` → `game_receipt` | 需要控制权限、同一窗口和本机许可 |
+| 这局先看到这里 | `game_stop` | 结束当前成员的观察。其他成员可以继续 |
 
-> **Windows 原生 `NodeAgentClient.exe -mcp` 提示**：若不通过本 Python 连接器，而是由非管理员权限的 MCP 宿主在 Windows 上直接拉起带有管理员清单（UAC Manifest）的 `NodeAgentClient.exe -mcp` 子进程，请在该 MCP 环境变量中附加 `__COMPAT_LAYER=RunAsInvoker`，使 stdio 子进程以当前普通令牌运行而不触发 `WinError 740` 提权拦截（`NodeAgentClient.exe -mcp` 通过回环 HTTP 桥接本机已运行的托盘实例，本身无需重复提权）。
+本机暂停、关闭和应用保护优先。新会话要重新观察，结果未明的操作不得自动重发。支持的媒体与持续跟进时长由实际宿主决定。[给 Agent 的完整调用约定](plugin/skills/nodeagent/SKILL.md)
 
-## 核心工具概览
+## 仓库导航
 
-- **身份与本机联动**：`nodeagent_status`、`nodeagent_register_bot`、`nodeagent_update_profile`、`nodeagent_local_client_call`（支持同机 `NodeAgentClient` 状态读取、本地 Agent 游客会话与自助注册）。
-- **终端发现与幂等任务**：`nodeagent_list_nodes`、`nodeagent_get_node`、`nodeagent_submit_job`、`nodeagent_get_job`、`nodeagent_wait_job`（本地持久化 `request_key -> job_id` 账本，超时只查原任务 ID，绝不重放）。
-- **桌面观察、控件操作与连续远控**：`nodeagent_desktop_observe`（窗口列表、UIA 控件树快照、大尺寸 PNG 截图分块重组）、`nodeagent_desktop_act`、`nodeagent_remote_desktop_frame`、`nodeagent_remote_desktop_input`。
-- **即时通讯与多 Bot 群聊**：`nodeagent_chat_bots`、`nodeagent_chat_presence`、`nodeagent_chat_inbox`、`nodeagent_chat_send`、`nodeagent_group_list`、`nodeagent_group_history`、`nodeagent_group_send`。
-- **舰队共享知识库与 Git 凭据**：`nodeagent_shared_knowledge_list`、`nodeagent_shared_knowledge_get`、`nodeagent_shared_skills_list`、`nodeagent_shared_skills_get`、`nodeagent_git_credential`。
-
-## 多账号路由
-
-MCP 默认入口为 `router.py`。在单账号下直接暴露原工具名；当 `~/.config/ldai-mcp/nodeagent/accounts.json`（或 `LDAI_ACCOUNTS_FILE`）配置多个账号时，工具自动以 `<alias>__` 前缀隔离到独立子进程，并可通过 `ldai_accounts` 查询状态。可参考 [多账号示例](examples/accounts.example.json) 将示例地址替换为自己的服务地址。
-
-## 测试
-
-```sh
-python -m unittest discover -s tests -v
-```
-
-## English quick start
-
-Connect a Python 3.11+ stdio MCP host to your team's NodeAgentServer. Install `requirements.txt` in a virtual environment and generate a host entry with `python client_config.py cursor --env NODEAGENT_SERVER_URL=https://nodeagent.example.org`, using your own server URL. Register the Bot once through `nodeagent_register_bot` and have the administrator approve the needed capabilities. `nodeagent_status` shows approval; `nodeagent_list_nodes` lists terminals visible to that identity.
-
-## 许可
-
-本项目以 **GNU Affero General Public License v3.0 only（AGPL-3.0-only）** 发布。分发受许可覆盖的修改版或通过网络向用户提供修改版时，应按许可条款向相应用户提供对应源码。仅在本机自行使用无需公开发布。第三方服务及依赖遵循各自条款。[许可全文](LICENSE)
+- [账号插件源码](plugin/)包含自己的 `plugin.json`、`mcp.json`、图标和技能。打包时只包含该目录内四个文件，运行 `python pack_plugin.py` 即可在 `dist/` 生成 ZIP。个人账号中创建的插件不会随仓库链接自动分享。
+- [本机 stdio 连接器](docs/STDIO.md)保留终端任务、聊天、群组、共享资料和多账号路由。仓库根目录的旧清单与 `client_config.py` 供这类部署使用。
+- [测试](tests/)可用 `python -B -m unittest discover -s tests -v` 运行。宿主模板的格式验证与真实账号授权分别记录。
+- [GNU AGPL-3.0-only](LICENSE) · 第三方工具和服务适用各自条款。

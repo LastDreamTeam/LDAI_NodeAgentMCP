@@ -1,0 +1,12 @@
+# NodeAgent MCP
+
+[中文](README.md) · [Install with an agent](AGENTS.md) · [Host setup](docs/HOSTS.md) · [Account plugin](plugin/)
+
+Connect an authorized assistant to a Windows game window or a registered local tool. The client keeps a local switch, app protection and a manual veto. The server checks the member and device for each request.
+
+1. Use the maintained endpoint `https://nodeagent.vsingers.com/mcp` or your own HTTPS endpoint ending in `/mcp`. Choose Streamable HTTP, OAuth, dynamic client registration and scope `mcp`. Use an existing account plugin where available.
+2. For a config snippet run `python direct.py codex` with Python 3.11+. Other targets are `chatgpt`, `dsh`, `hermes`, `antigravity`, `cursor`, `grok`, `claude`, `vscode` and `other`. This command prints configuration only. The optional `--check` validates public discovery, not authorization.
+3. Let the owner select the intended member on the authorization page. Use a separate connection for each identity. New applicants need approval. A single-use invitation can preselect a device and specific game capabilities.
+4. Refresh the tool list and call `game_status` before taking any pictures. Select one device if needed. Reuse its session ID. For follow-up images pass the previous sequence and a bounded wait. Replay uses a limited in-memory buffer. Check original receipts after an uncertain operation.
+
+The [legacy Python stdio connector](docs/STDIO.md) remains available for native fleet APIs and local profiles. [AGPL-3.0-only](LICENSE).

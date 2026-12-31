@@ -1,0 +1,32 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "nodeagent",
+  "version": "1.0.0",
+  "description": "按成员权限直连 NodeAgent Server，检查设备、观察游戏窗口、调用获准的本机工具。",
+  "author": {
+    "name": "LastDreamTeam"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "NodeAgent",
+        "shortDescription": "直连游戏设备，按成员权限观察与协作",
+        "longDescription": "通过 NodeAgent Server 的 OAuth 绑定成员。按设备和本机许可查看当前局势、跟看变化、回看刚才或查询已登记的本机工具。操作受独立权限与本机保护限制。",
+        "developerName": "LastDreamTeam",
+        "category": "Productivity",
+        "capabilities": [
+          "Interactive"
+        ],
+        "defaultPrompt": [
+          "检查我的游戏设备是否待命，告诉我这个账号能做什么。",
+          "看一下当前回合，给我两个备选决策。",
+          "回看刚才的战况，找出影响最大的一步。"
+        ],
+        "logo": "./assets/nodeagent.svg",
+        "composerIcon": "./assets/nodeagent.svg",
+        "brandColor": "#275CE7",
+        "brandColorDark": "#3364DD"
+      }
+    }
+  }
+}

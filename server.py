@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Stdio MCP connector for NodeAgentServer and local NodeAgentClient with self-registration and idempotent jobs."""
+"""Stdio MCP connector for legacy Bot accounts and local NodeAgentClient. Remote members use join.py separately."""
 from __future__ import annotations
 
 import base64
@@ -21,6 +21,22 @@ import uuid
 HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 SENSITIVE_KEYS = ("password", "token", "secret", "apikey", "privatekey", "authorization", "cookie", "registrationkey")
+LEGACY_HELP = (
+    "此 stdio 连接器使用旧版 /v1 Bot 身份。已有账号请核对原服务器和凭据。"
+    "新游戏成员请独立运行 join.py --help，选择申请或使用邀请，再以成员身份连接远程 /mcp。"
+    "请勿将邀请地址、成员令牌或注册密钥填入旧版配置。"
+)
+
+
+class _Unauthorized(ValueError):
+    """OpenAI: A transport error or an administrator denial must never trigger a legacy token rotation."""
+
+
+def reject_member_path(path: Path) -> None:
+    """OpenAI: Remote member bundles are not legacy Bot token files or profiles."""
+    members = Path.home() / ".config" / "ldai-mcp" / "nodeagent" / "members"
+    if path.resolve().is_relative_to(members.resolve()):
+        raise ValueError(LEGACY_HELP)
 
 
 def profile_dir() -> Path:
@@ -32,6 +48,7 @@ def profile_dir() -> Path:
         if explicit
         else Path.home() / ".config" / "ldai-mcp" / "nodeagent" / "profiles" / alias
     )
+    reject_member_path(base)
     base.mkdir(parents=True, exist_ok=True)
     return base
 
@@ -79,8 +96,8 @@ def validate_server_url(raw: str) -> tuple[str, str, int, str]:
     parsed = urlsplit(base)
     if (
         not parsed.hostname
-        or parsed.username
-        or parsed.password
+        or parsed.username is not None
+        or parsed.password is not None
         or parsed.query
         or parsed.fragment
         or not (
@@ -89,6 +106,8 @@ def validate_server_url(raw: str) -> tuple[str, str, int, str]:
         )
     ):
         raise ValueError("Set NODEAGENT_SERVER_URL to an HTTPS endpoint or an HTTP loopback address.")
+    if re.search(r"/(?:mcp|join)(?:/|$)", parsed.path, re.IGNORECASE):
+        raise ValueError(LEGACY_HELP)
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
     return parsed.scheme, parsed.hostname, port, parsed.path
 
@@ -124,9 +143,28 @@ class PinnedHTTPSConnection(http.client.HTTPSConnection):
 def load_bot_token() -> str:
     """Google: Read the Bot bearer token from NODEAGENT_TOKEN_FILE or the profile's bot.token file."""
     explicit = os.getenv("NODEAGENT_TOKEN_FILE", "").strip()
-    if explicit:
-        return read_private_file(Path(explicit).expanduser())
-    return read_private_file(profile_dir() / "bot.token")
+    path = Path(explicit).expanduser() if explicit else profile_dir() / "bot.token"
+    reject_member_path(path)
+    token = read_private_file(path)
+    if token.startswith(("{", "[", "https://", "http://")) or any(char.isspace() for char in token):
+        raise ValueError(LEGACY_HELP)
+    return token
+
+
+def legacy_identity() -> dict[str, Any]:
+    """OpenAI: Older profiles lack server metadata. Once bound, do not send credentials to a different endpoint."""
+    raw = read_private_file(profile_dir() / "identity.json")
+    if not raw:
+        return {}
+    try:
+        identity = json.loads(raw)
+        if not isinstance(identity, dict) or "member_token" in identity or "mcp_url" in identity:
+            raise ValueError
+        if identity.get("server_url") and validate_server_url(identity["server_url"]) != validate_server_url(os.getenv("NODEAGENT_SERVER_URL", "")):
+            raise ValueError
+    except (AttributeError, ValueError):
+        raise ValueError("旧版身份记录与目标服务器不匹配，请核对原配置。" + LEGACY_HELP) from None
+    return identity
 
 
 def raw_server_request(
@@ -145,13 +183,14 @@ def raw_server_request(
     fingerprint = os.getenv("NODEAGENT_TLS_FINGERPRINT", "").strip()
 
     headers: dict[str, str] = {"Accept": "application/json"}
-    token = load_bot_token()
+    # OpenAI: Anonymous health checks and explicit legacy registration never carry a bearer.
+    if auth_required:
+        legacy_identity()
+    token = load_bot_token() if auth_required else ""
     if token:
         headers["Authorization"] = f"Bearer {token}"
     elif auth_required:
-        raise ValueError(
-            "No Bot token found. Call nodeagent_register_bot first to self-register and wait for Server approval."
-        )
+        raise ValueError("未找到旧版 Bot 令牌。" + LEGACY_HELP)
 
     payload: bytes | None = None
     if isinstance(body, dict):
@@ -202,14 +241,20 @@ def server_json(
         try:
             parsed = json.loads(data.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
+            if path in ("/v1/bots/me", "/healthz"):
+                raise ValueError(f"旧版接口未返回 JSON（HTTP {status}）。" + LEGACY_HELP) from None
             raise ValueError(f"NodeAgentServer returned non-JSON HTTP {status}.") from None
     if status >= 400:
         err_code = parsed.get("error") if isinstance(parsed, dict) else None
         detail = parsed.get("detail") if isinstance(parsed, dict) else None
+        if path == "/v1/bots/me" and status == 401:
+            raise _Unauthorized("旧版 Bot 认证失败。" + LEGACY_HELP)
         if status == 403 and err_code in ("bot_approval_pending", "bot_not_approved", "capability_not_approved"):
             raise ValueError(
                 f"Server denied request ({err_code}): Bot account is awaiting administrator capability approval in NodeAgentServer -> Bot账号."
             )
+        if path in ("/v1/bots/me", "/healthz"):
+            raise ValueError(f"旧版接口请求失败（HTTP {status}）。" + LEGACY_HELP)
         msg = f"NodeAgentServer HTTP {status}"
         if err_code:
             msg += f" ({err_code})"
@@ -226,20 +271,19 @@ def ensure_or_register_bot(
     webhook_url: str = "",
     a2a_url: str = "",
 ) -> dict[str, Any]:
-    """Google: Self-register a stable Bot identity on first run without rotating existing registration keys."""
+    """OpenAI: Reuse an existing legacy identity. Only older Servers support first registration on this route."""
+    server_url = os.getenv("NODEAGENT_SERVER_URL", "").strip().rstrip("/")
+    validate_server_url(server_url)
+    identity = legacy_identity()
     pdir = profile_dir()
     key_file = pdir / "registration.key"
     token_file = pdir / "bot.token"
     meta_file = pdir / "identity.json"
 
-    # Google: Generate and persist registration_key BEFORE contacting Server so retries reuse the same identity.
+    reject_member_path(key_file)
     reg_key = read_private_file(key_file)
-    if not reg_key:
-        reg_key = secrets.token_hex(32)
-        write_private_file(key_file, reg_key)
-
-    bot_name = (name or os.getenv("NODEAGENT_BOT_NAME") or f"MCP-Agent-{alias_suffix()}").strip()
-    bot_framework = (framework or os.getenv("NODEAGENT_FRAMEWORK") or "mcp").strip()
+    bot_name = (name or os.getenv("NODEAGENT_BOT_NAME") or identity.get("name") or f"MCP-Agent-{alias_suffix()}").strip()
+    bot_framework = (framework or os.getenv("NODEAGENT_FRAMEWORK") or identity.get("framework") or "mcp").strip()
     bot_model = (model or os.getenv("NODEAGENT_MODEL") or "").strip()
 
     existing_token = load_bot_token()
@@ -253,9 +297,20 @@ def ensure_or_register_bot(
                 "bot": me,
                 "next_step": approval_guidance(me),
             }
-        except ValueError:
-            # Google: Only re-invoke /v1/bots/register with the SAME registration_key if token is missing/expired.
-            pass
+        except _Unauthorized:
+            if not reg_key:
+                raise
+    if os.getenv("NODEAGENT_TOKEN_FILE", "").strip():
+        raise ValueError("请核对或更新指定的旧版令牌文件。" + LEGACY_HELP)
+    if not reg_key:
+        if identity or key_file.exists() or token_file.exists():
+            raise ValueError("旧版账号缺少原注册密钥，未创建替代身份。" + LEGACY_HELP)
+        # OpenAI: Keep opt-in compatibility for older Servers. Pin the destination before the first attempt.
+        write_private_file(meta_file, json.dumps({"server_url": server_url, "name": bot_name, "framework": bot_framework}))
+        reg_key = secrets.token_hex(32)
+        write_private_file(key_file, reg_key)
+    if not HEX64_RE.fullmatch(reg_key):
+        raise ValueError("旧版注册密钥格式无效。" + LEGACY_HELP)
 
     req_body: dict[str, Any] = {
         "name": bot_name,
@@ -271,17 +326,31 @@ def ensure_or_register_bot(
         req_body["a2a_url"] = a2a_url
 
     status, _headers, raw = raw_server_request("POST", "/v1/bots/register", req_body, auth_required=False)
-    data = json.loads(raw.decode("utf-8")) if raw else {}
+    try:
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
     if status >= 400:
-        err = data.get("error", f"http_{status}") if isinstance(data, dict) else f"http_{status}"
-        raise ValueError(f"Bot self-registration failed ({err}). Verify NODEAGENT_SERVER_URL and registration policy.")
+        # OpenAI: Never reflect a raw diagnostic, token or registration key from a failed registration.
+        code = data.get("error")
+        known = ("service_credential_required", "bot_disabled", "registration_closed", "registration_name_conflict",
+                 "registration_scope_conflict", "registration_identity_conflict", "native_binding_admin_required",
+                 "invalid_registration")
+        reason = code if code in known else f"HTTP {status}"
+        raise ValueError(f"旧版 Bot 注册或重连被拒（{reason}），未自动申请新成员。" + LEGACY_HELP)
 
-    issued_token = (data.get("token") or "").strip()
-    if not issued_token:
-        raise ValueError("Server accepted registration but did not return a Bot token.")
+    issued_token = data.get("token")
+    bot_id = data.get("id") or data.get("bot_id")
+    if (not isinstance(issued_token, str) or not issued_token.strip() or "member_token" in data
+            or not isinstance(bot_id, str) or not SAFE_ID_RE.fullmatch(bot_id)
+            or identity.get("bot_id") and bot_id != identity["bot_id"]):
+        raise ValueError("旧版 Bot 回执无效，未替换原凭据。" + LEGACY_HELP)
     write_private_file(token_file, issued_token)
     meta = {
-        "bot_id": data.get("id") or data.get("bot_id") or "",
+        "bot_id": bot_id,
+        "server_url": server_url,
         "name": bot_name,
         "framework": bot_framework,
         "registered_at": int(time.time()),
@@ -311,13 +380,13 @@ def approval_guidance(me: Any) -> str:
     caps = bot_obj.get("device_capabilities") or []
     if approval == "pending":
         return (
-            "首次注册已完成，当前状态为待审批 (pending)。请等待管理员在 NodeAgentServer「Bot账号」页面勾选能力并批准后再执行终端操作。"
+            "旧版 Bot 当前状态为待审批 (pending)。请等待管理员核对并批准设备能力。"
         )
     if approval == "approved":
         return f"账号已获批，已授权能力：{', '.join(caps) if caps else '无终端能力（仅聊天）'}。"
     if approval in ("revoked", "rejected") or bot_obj.get("disabled"):
         return "账号当前已被撤权或停用，请勿尝试更换身份绕过限制，需由管理员恢复授权。"
-    return "账号已就绪。"
+    return "已连接旧版 Bot，设备权限请以服务端当前授权为准。"
 
 
 def local_client_session() -> dict[str, str] | None:
@@ -486,7 +555,7 @@ def nodeagent_status() -> dict[str, Any]:
             result["guidance"] = reg["next_step"]
         else:
             result["bot"] = None
-            result["guidance"] = "尚未注册本机 Bot 令牌；请调用 nodeagent_register_bot 完成首次自助注册并等待管理员审批。"
+            result["guidance"] = "未配置旧版 Bot 令牌。已有注册密钥可调用 nodeagent_register_bot 重连。" + LEGACY_HELP
     local_sess = local_client_session()
     if local_sess:
         try:
@@ -506,12 +575,12 @@ def nodeagent_status() -> dict[str, Any]:
 
 def nodeagent_register_bot(
     name: str = "",
-    framework: str = "mcp",
+    framework: str = "",
     model: str = "",
     webhook_url: str = "",
     a2a_url: str = "",
 ) -> dict[str, Any]:
-    """Self-register this Agent/Bot on NodeAgentServer on first use and await initial administrator approval."""
+    """Reconnect a legacy /v1 Bot. Only older Servers permit initial Bot registration. Never applies for a game member."""
     return ensure_or_register_bot(
         name=name, framework=framework, model=model, webhook_url=webhook_url, a2a_url=a2a_url
     )
@@ -966,4 +1035,7 @@ def run_server() -> None:
 
 
 if __name__ == "__main__":
+    # OpenAI: The MCP wire is UTF-8 regardless of the Windows console code page.
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
     run_server()

@@ -1,20 +1,11 @@
 ---
 name: nodeagent
-description: NodeAgentServer 与 NodeAgentClient 的独立 MCP 连接器指南：首次自助注册 Bot 账户并等待 Server 审批、终端发现、无操作码能力授权桌面控制、即时通讯与群聊、舰队共享知识库读取。
+description: 使用旧版本机 NodeAgent stdio 工具查询终端、聊天、共享知识库，或迁移到独立远程 MCP。
 ---
 
-# NodeAgent MCP 连接器指南
+# NodeAgent 本机连接器
 
-本连接器让任意支持 MCP 的 Agent / Bot（包括 Hermes、DSH / DSBot、Cursor、Codex、Claude Code 等）快速接入 `NodeAgentServer` 与本机 `NodeAgentClient` 协作网络。安装与多账号配置说明见 [版本控制仓库](https://github.com/LastDreamTeam/LDAI_NodeAgentMCP)。
-
-## 1. 首次接入与自助注册审批流程
-
-1. 首次连接后先调用 `nodeagent_status` 查看当前连接与身份状态。
-2. 若尚未登记本机 Bot 令牌，调用一次 `nodeagent_register_bot`（填写自身真实可辨识的 `name`、`framework` 和 `model`）：
-   - 连接器会在本机私有目录自动生成并持久化 `registration.key` 与 `bot.token`（`0600` 权限）。
-   - 首次注册后账号默认处于 **`pending`（待审批）** 状态。
-   - **等待管理员在 `NodeAgentServer`「Bot账号」页面完成首次能力审批授权**（勾选 `观察`、`终端命令`、`HTTP 桥`、`桌面输入` 等所需能力）。在审批通过前，不要反复更换名称重新注册，更不要借用其他 Bot 的凭据。
-3. 多账号环境下可调用 `ldai_accounts` 查看已配置别名，并按 `<alias>__` 前缀选择对应实例。
+先检查宿主提供的工具名。看到 `game_status` 或 `nodeagent_desktop_status` 时使用[远程接入说明](../../docs/HOSTS.md)。仅看到 `nodeagent_status` 等工具时，当前连接使用本机 stdio，按[对应说明](../../docs/STDIO.md)检查设备。未授权时停止。注册、重连或换账号都需要用户明确要求。现有设备 API 身份只使用原配置，勿读取、展示或代发凭据。
 
 ## 2. 终端发现与安全幂等执行
 
