@@ -50,12 +50,14 @@
 
 | 你可以这样说 | Agent 调用 | 权限和限制 |
 | --- | --- | --- |
-| 先看一眼，哪条防线最危险？ | `game_observe` | 单次截图。需要看细节时可以局部取图 |
+| 先看一眼，哪条防线最危险？ | `game_observe` | 传 `snapshot:true`。需要看细节时可以局部取图 |
 | 跟到这回合结束，有变化再提醒我 | 带 `since_seq` 和 `wait_ms` 的 `game_observe` | 需要连续跟看和宿主持续运行。画面不变时可只返回状态 |
-| 回看刚才十秒 | `game_replay` | 限同一窗口已有缓存，最多 20 秒。可选关键帧或静音 AVI |
+| 回看刚才几秒 | `game_replay` | 限同一来源的已有缓存，实时通道最多 8 秒。可选关键帧或静音 AVI |
 | 查一下 Mod 里的回合数据 | `game_tools` → `game_call` | 仅限本机已登记工具。只读查询可独立于取屏 |
 | 按我刚确认的目标操作 | `game_input` → `game_receipt` | 需要控制权限、同一窗口和本机许可 |
 | 这局先看到这里 | `game_stop` | 结束当前成员的观察。其他成员可以继续 |
+
+**v0.10.0 的范围**　从 `game_status.sources` 选择 `foreground`、`window` 或 `display`。后两者必须先在本机指定。使用 `game_observe` 的 `source` 参数，宿主缺少新字段时刷新工具。实时开启且成员具备跟看权限时，传 `session_id` 即可开始持续推流，离开时用 `game_stop`。单张截图应显式传 `snapshot:true`。本机锁窗或保护优先。输入回执不证明文字已提交。
 
 **低延迟跟看**　复用同一个 `session_id`，不用每帧重查设备。先用 `max_width: 960` 取概览，再把上次响应的 `seq` 传给 `since_seq`，例如等待上限 `wait_ms: 350`。收到 `unchanged: true` 时沿用上次画面并读取最新游标、工具状态和变化。需要强制取图时省略 `since_seq`。Client v0.9.3 起，切换裁剪或宽度会重新取图。速度受宿主、网络、画面大小及本机负载共同影响。
 

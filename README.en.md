@@ -14,3 +14,7 @@ Connect an authorized assistant to a Windows game window or a registered local t
 For low-latency follow-up, keep the same session and view and pass the latest `seq` as `since_seq`. Start with a 960-pixel overview and a 350 ms wait limit. On `unchanged: true`, keep the previous view and read the new cursor and any authorized tool changes. Omit `since_seq` to request pixels unconditionally. Discard the last view on session or target change.
 
 The [legacy Python stdio connector](docs/STDIO.md) remains available for native fleet APIs and local profiles. [AGPL-3.0-only](LICENSE).
+
+### Source selection in v0.10.0
+
+For a still, pass `snapshot:true`. For live follow, use the session ID and an authorized `source` listed in `game_status.sources`. The default follows permitted foreground windows. A locked window pauses when focus leaves. A display needs explicit local authorization. Use `game_stop` when done. The Server retains up to eight seconds of live history in memory. The host still pulls the latest frame on demand. Refresh tool discovery for new optional fields. Input acceptance alone does not confirm application effects.
