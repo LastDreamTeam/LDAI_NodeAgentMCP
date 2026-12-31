@@ -21,7 +21,7 @@
 
 | 宿主 | 最短路径 | 生成对应配置 |
 | --- | --- | --- |
-| [ChatGPT](docs/HOSTS.md#chatgpt-网页) | 已有账号插件就直接连接。需要自建时在插件页添加远程 MCP，认证选 OAuth | `python direct.py chatgpt` |
+| [ChatGPT 网页](docs/HOSTS.md#chatgpt-网页) | 复用账号连接。若只看到「Open in desktop app」，回插件列表点 **+ → Add custom MCP server**，选 OAuth | `python direct.py chatgpt` |
 | [Codex](docs/HOSTS.md#codex) | 已有远程插件时直接选用。也可以运行 `codex mcp add nodeagent --url https://nodeagent.vsingers.com/mcp` | `python direct.py codex` |
 | [DeepSeek Harness](docs/HOSTS.md) | 将服务器条目合入现有 MCP manager，确认宿主提供账号授权入口 | `python direct.py dsh` |
 | [Hermes](docs/HOSTS.md#hermes-agent) | 用当前实例的 MCP 命令或合并到 `mcp_servers` | `python direct.py hermes` |

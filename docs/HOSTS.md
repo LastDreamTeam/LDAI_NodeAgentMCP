@@ -6,7 +6,22 @@
 
 ## ChatGPT 网页
 
-打开 [Plugins](https://chatgpt.com/plugins)，选择 **+ → Add custom MCP server**，填名称和完整入口，选 **OAuth**，静态客户端 ID 和密钥留空。确认风险提示后选 **Create as a plugin**，检查工具列表，安装并在对话里选用。已有插件先尝试重新连接。入口是否可见由账号和工作区策略决定。[官方接入说明](https://developers.openai.com/api/docs/guides/custom-mcp-server) · [测试和刷新工具](https://developers.openai.com/plugins/deploy/connect-chatgpt)
+先在 [Plugins](https://chatgpt.com/plugins) 搜索 `NodeAgent`。**能看到插件但没有连接按钮？** 如果搜索结果标着 `desktop only` 或详情只有 **Open in desktop app**，这是桌面端插件包。网页端需要自定义 MCP 连接。已有指向同一地址的账号连接时，直接选用或重新授权即可。
+
+1. 在插件**列表页**点 **+ → Add custom MCP server**。填写下表，展开 **Advanced OAuth settings** 核对发现结果。
+2. 核对服务器来源和风险提示，再点 **Create as a plugin**。仅在自己的 NodeAgent 域名登录，核对回调属于这次发起的宿主。选 **验证并选择成员 → 对应 Bot → 实时视觉与游戏模式 → 同意并连接**。桌面远控需要单独指定设备。
+3. 回到 ChatGPT，按提示完成连接。用该连接调用 `game_status({})`，核对成员和设备。仅看到插件卡片、OAuth 地址或工具名称，都不足以判断已授权。
+
+| 项目 | 维护者实例 |
+| --- | --- |
+| Name | `NodeAgent Direct`，便于与桌面插件包区分 |
+| Server URL | `https://nodeagent.vsingers.com/mcp` |
+| Authentication | `OAuth` |
+| Registration method | `Dynamic Client Registration (DCR)`，无需提供静态 ID 或密钥 |
+| Default scopes | `mcp` |
+| Auth / Token / Registration URL | 同一域名下的 `/oauth/authorize`、`/oauth/token` 和 `/oauth/register` |
+
+入口因账号和工作区策略而异。若没有 **Add custom MCP server**，先检查当前工作区是否允许自定义服务。无需为网页连接下载 ZIP 或安装本地代理。[官方接入说明](https://developers.openai.com/api/docs/guides/custom-mcp-server) · [测试和刷新工具](https://developers.openai.com/plugins/deploy/connect-chatgpt)
 
 ## Codex
 

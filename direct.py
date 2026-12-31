@@ -79,8 +79,13 @@ def render(host: str, url: str) -> str:
         oauth:
           credentialKey: mcp-client/nodeagent"""
     if host in ("chatgpt", "other"):
-        where = "ChatGPT 网页 Plugins → + → Add custom MCP server" if host == "chatgpt" else "宿主的远程 MCP 设置"
-        return (f"{where}\n名称 nodeagent\n地址 {url}\n"
+        if host == "chatgpt":
+            where = ("先复用同址的账号连接。若只有 Open in desktop app，请返回插件列表。\n"
+                     "ChatGPT 网页 Plugins → + → Add custom MCP server")
+            name = "NodeAgent Direct"
+        else:
+            where, name = "宿主的远程 MCP 设置", "nodeagent"
+        return (f"{where}\n名称 {name}\n地址 {url}\n"
                 "选择 Streamable HTTP 和 OAuth 动态注册（DCR），静态客户端 ID 和密钥留空。\n"
                 "在浏览器核对授权范围后连接，刷新工具列表。")
     entry = {"serverUrl" if host == "antigravity" else "url": url}

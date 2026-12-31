@@ -4,6 +4,8 @@
 
 Connect an authorized assistant to a Windows game window or a registered local tool. The client keeps a local switch, app protection and a manual veto. The server checks the member and device for each request.
 
+**ChatGPT web** · If the plugin says “desktop only” or “Open in desktop app”, look for an existing remote connection first. To add one, open [Plugins](https://chatgpt.com/plugins) → **+ → Add custom MCP server**. Use `NodeAgent Direct` as the name, check the OAuth endpoints and choose **Create as a plugin**. The owner completes consent on the NodeAgent site.
+
 1. Use the maintained endpoint `https://nodeagent.vsingers.com/mcp` or your own HTTPS endpoint ending in `/mcp`. Choose Streamable HTTP, OAuth, dynamic client registration and scope `mcp`. Use an existing account plugin where available.
 2. For a config snippet run `python direct.py codex` with Python 3.11+. Other targets are `chatgpt`, `dsh`, `hermes`, `antigravity`, `cursor`, `grok`, `claude`, `vscode` and `other`. This command prints configuration only. The optional `--check` validates public discovery, not authorization.
 3. Let the owner select the intended member on the authorization page. Use a separate connection for each identity. New applicants need approval. A single-use invitation can preselect a device and specific game capabilities.

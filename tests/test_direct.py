@@ -76,6 +76,10 @@ class DirectTests(unittest.TestCase):
                     self.assertIn("credentialKey: mcp-client/nodeagent", result)
                 elif host in ("chatgpt", "other"):
                     self.assertIn("DCR", result)
+                    self.assertEqual("NodeAgent Direct" in result, host == "chatgpt")
+                    if host == "chatgpt":
+                        self.assertIn("Open in desktop app", result)
+                        self.assertIn("Add custom MCP server", result)
                 else:
                     entry = {"serverUrl" if host == "antigravity" else "url": URL}
                     if host in ("claude", "vscode"):
