@@ -17,4 +17,6 @@ The [legacy Python stdio connector](docs/STDIO.md) remains available for native 
 
 ### Source selection in v0.10.0
 
+In v0.11.0, system playback requires explicit whole-desktop and audio consent on the device plus a separate `audio` permission. Only when the user asks for that scope, start a new subscription with `source:"display"` and `audio:true`, then request `game_replay` with `format:"audio"` for a short WAV. No microphone access. The host still pulls media on demand.
+
 For a still, pass `snapshot:true`. For live follow, use the session ID and an authorized `source` listed in `game_status.sources`. The default follows permitted foreground windows. A locked window pauses when focus leaves. A display needs explicit local authorization. Use `game_stop` when done. The Server retains up to eight seconds of live history in memory. The host still pulls the latest frame on demand. Refresh tool discovery for new optional fields. Input acceptance alone does not confirm application effects.

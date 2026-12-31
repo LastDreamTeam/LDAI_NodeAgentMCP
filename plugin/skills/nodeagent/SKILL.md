@@ -14,6 +14,8 @@ description: 在用户想通过 NodeAgent 查询设备、让 Bot 看游戏画面
 - 用户要求连续跟进且有 `follow` 时，用 `session_id` 订阅，按 `game_status.sources` 选获准的 `foreground`、`window` 或 `display`。只在用户明确要求看整个显示范围时使用 display。沿用会话和最新 `seq`，调用 `game_observe`，参数为 `since_seq` 和 `wait_ms`。优先短等待。遵守限流与宿主执行时限。序号增加不代表内容有变化。宿主无法持续运行时说明实际观察时段。只允许截图时不要循环取图。
 - 复盘用 `game_replay` 获取当前窗口内存中的关键画面，优先 `frames`，有需要且宿主可读视频时才选 `avi`。新实时通道最多回看最近 8 秒。窗口模式看不到独立输入法浮层。`feedback` 的光标与系统接收状态不能证明字符已提交。切窗后重新核对目标。观察结束且 `can_stop` 时用原会话调用 `game_stop`，保持本机开关不变。
 
+- 仅在用户明确要求听整机播放、确认允许完整桌面且 `game_status.audio_available` 为真、成员具备 `audio` 时，在新订阅使用 `game_observe` 的 `source:"display"`、`audio:true` 与 `session_id`。回看用 `game_replay` 的 `format:"audio"`，按需只取一两秒。不能把游戏声音请求当作扩大桌面范围的许可。宿主未支持该参数或无法处理 WAV 时说明限制，不要声称自己在连续听。
+
 ## 工具与操作
 
 - 先查 `game_tools`，再用 `game_call` 按登记的别名取数。仅工具成员无需截图。不得拼接本地地址或脚本。
