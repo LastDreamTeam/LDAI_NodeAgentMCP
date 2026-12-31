@@ -11,4 +11,6 @@ Connect an authorized assistant to a Windows game window or a registered local t
 3. Let the owner select the intended member on the authorization page. Use a separate connection for each identity. New applicants need approval. A single-use invitation can preselect a device and specific game capabilities.
 4. Refresh the tool list and call `game_status` before taking any pictures. Select one device if needed. Reuse its session ID. For follow-up images pass the previous sequence and a bounded wait. Replay uses a limited in-memory buffer. Check original receipts after an uncertain operation.
 
+For low-latency follow-up, keep the same session and view and pass the latest `seq` as `since_seq`. Start with a 960-pixel overview and a 350 ms wait limit. On `unchanged: true`, keep the previous view and read the new cursor and any authorized tool changes. Omit `since_seq` to request pixels unconditionally. Discard the last view on session or target change.
+
 The [legacy Python stdio connector](docs/STDIO.md) remains available for native fleet APIs and local profiles. [AGPL-3.0-only](LICENSE).
